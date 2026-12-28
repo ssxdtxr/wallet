@@ -3,29 +3,24 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/http"
 )
 
 var ErrInvalidAmount = errors.New("invalid amount")
 var ErrInsufficientFunds = errors.New("insufficient funds")
 
+func health(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, "ok")
+}
+
 func main() {
-	from := Account{1, "Egor", 100}
-	to := Account{2, "Liza", 30}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", health)
 
-	err := transfer(&from, &to, 30)
-
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrInvalidAmount):
-			fmt.Println(err)
-		case errors.Is(err, ErrInsufficientFunds):
-			fmt.Println(err)
-		default:
-			fmt.Println(err)
-		}
+	fmt.Println("listening on :8080")
+	if err := http.ListenAndServe(":8080", mux); err != nil {
+		fmt.Println(err)
 	}
-
-	fmt.Println(from.Balance, to.Balance)
 }
 
 func transfer(from, to *Account, amount int64) error {

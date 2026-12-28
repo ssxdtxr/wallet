@@ -1,12 +1,18 @@
 package main
 
+import "sync"
+
 type Account struct {
+	mu      sync.Mutex
 	ID      int
 	Owner   string
 	Balance int64
 }
 
 func (a *Account) Withdraw(amount int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
 	if amount <= 0 {
 		return ErrInvalidAmount
 	}
@@ -21,6 +27,9 @@ func (a *Account) Withdraw(amount int64) error {
 }
 
 func (a *Account) Deposit(amount int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
 	if amount <= 0 {
 		return ErrInvalidAmount
 	}
