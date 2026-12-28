@@ -19,3 +19,13 @@ func (a *Account) Withdraw(amount int64) error {
 
 	return nil
 }
+
+func (a *Account) Deposit(amount int64) error {
+	if amount <= 0 {
+		return ErrInvalidAmount
+	}
+
+	a.Balance += amount
+
+	return nil
+}
