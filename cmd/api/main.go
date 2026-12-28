@@ -4,13 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 )
 
 var ErrInvalidAmount = errors.New("invalid amount")
 var ErrInsufficientFunds = errors.New("insufficient funds")
 
-func health(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintln(w, "ok")
+func health(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
 type accountResponse struct {
@@ -20,7 +22,8 @@ type accountResponse struct {
 }
 
 func main() {
-	mux := http.NewServeMux()
+	router := gin.Default()
+	api := router.Group("/api")
 
 	store := &AccountStore{
 		accounts: map[int]*Account{
@@ -30,12 +33,12 @@ func main() {
 	}
 	srv := &server{store: store}
 
-	mux.HandleFunc("GET /health", health)
-	mux.HandleFunc("GET /accounts/{id}", srv.getAccounts)
-	mux.HandleFunc("POST /transfers", srv.createTransfer)
+	router.GET("/health", health)
+	api.GET("/accounts/:id", srv.getAccounts)
+	api.POST("/transfers", srv.createTransfer)
 
 	fmt.Println("listening on :8080")
-	if err := http.ListenAndServe(":8080", mux); err != nil {
+	if err := router.Run(":8080"); err != nil {
 		fmt.Println(err)
 	}
 }

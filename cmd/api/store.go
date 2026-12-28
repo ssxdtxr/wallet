@@ -1,11 +1,11 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
+
+	"github.com/gin-gonic/gin"
 )
 
 var ErrAccountNotFound = errors.New("Account not found")
@@ -28,10 +28,10 @@ type server struct {
 	store *AccountStore
 }
 
-func (s *server) getAccounts(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.PathValue("id"))
+func (s *server) getAccounts(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		http.Error(w, "Invalid Id", http.StatusBadRequest)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
 		return
 	}
 
@@ -40,22 +40,67 @@ func (s *server) getAccounts(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrAccountNotFound):
-			http.Error(w, ErrAccountNotFound.Error(), http.StatusNotFound)
-			return
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		default:
-			http.Error(w, "internal error", http.StatusInternalServerError)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		}
 		return
 	}
 
 	resp := accountResponse{ID: account.ID, Owner: account.Owner, Balance: account.Balance}
 
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
-		fmt.Println(err)
-	}
+	c.JSON(http.StatusOK, resp)
 }
 
-func (s *server) createTransfer(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNoContent)
+type transferRequest struct {
+	FromID int   `json:"from_id"`
+	ToID   int   `json:"to_id"`
+	Amount int64 `json:"amount"`
+}
+
+func (s *server) createTransfer(c *gin.Context) {
+	var req transferRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
+		return
+	}
+
+	from, err := s.store.Get(req.FromID)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrAccountNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		}
+		return
+	}
+
+	to, err := s.store.Get(req.ToID)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrAccountNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		}
+		return
+	}
+
+	if err := transfer(from, to, req.Amount); err != nil {
+		switch {
+		case errors.Is(err, ErrInsufficientFunds):
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		case errors.Is(err, ErrInvalidAmount):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		}
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }
