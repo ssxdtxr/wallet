@@ -9,11 +9,9 @@ var ErrInvalidAmount = errors.New("invalid amount")
 var ErrInsufficientFunds = errors.New("insufficient funds")
 
 func main() {
+	account := Account{1, "Egor", 100}
 
-	var alice int64 = 100
-	var bob int64 = 50
-
-	a, b, err := transfer(alice, bob, -300)
+	err := account.Withdraw(30)
 
 	if err != nil {
 		switch {
@@ -24,9 +22,9 @@ func main() {
 		default:
 			fmt.Println(err)
 		}
-	} else {
-		fmt.Println(a, b, a+b)
 	}
+
+	fmt.Println(account.Balance)
 }
 
 func transfer(from, to, amount int64) (int64, int64, error) {
