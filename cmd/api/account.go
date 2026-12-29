@@ -38,3 +38,10 @@ func (a *Account) Deposit(amount int64) error {
 
 	return nil
 }
+
+func (a *Account) GetBalance() int64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return a.Balance
+}

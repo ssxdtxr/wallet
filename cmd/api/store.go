@@ -47,7 +47,7 @@ func (s *server) getAccounts(c *gin.Context) {
 		return
 	}
 
-	resp := accountResponse{ID: account.ID, Owner: account.Owner, Balance: account.Balance}
+	resp := accountResponse{ID: account.ID, Owner: account.Owner, Balance: account.GetBalance()}
 
 	c.JSON(http.StatusOK, resp)
 }
