@@ -1,106 +1,70 @@
 package main
 
 import (
+	"context"
 	"errors"
-	"net/http"
-	"strconv"
 
-	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var ErrAccountNotFound = errors.New("Account not found")
 
 type AccountStore struct {
-	accounts map[int]*Account
+	pool *pgxpool.Pool
 }
 
-func (a *AccountStore) Get(id int) (*Account, error) {
-	account, ok := a.accounts[id]
+func (a *AccountStore) Get(ctx context.Context, id int) (*Account, error) {
+	account := &Account{}
 
-	if !ok {
+	err := a.pool.QueryRow(ctx, "SELECT id, owner, balance FROM accounts WHERE id = $1", id).
+		Scan(&account.ID, &account.Owner, &account.Balance)
+
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrAccountNotFound
+	}
+
+	if err != nil {
+		return nil, err
 	}
 
 	return account, nil
 }
 
-type server struct {
-	store *AccountStore
-}
-
-func (s *server) getAccounts(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return
+func (a *AccountStore) Transfer(ctx context.Context, fromID, toID int, amount int64) error {
+	if amount <= 0 {
+		return ErrInvalidAmount
 	}
-
-	account, err := s.store.Get(id)
+	tx, err := a.pool.Begin(ctx)
 
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrAccountNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		}
-		return
+		return err
 	}
 
-	resp := accountResponse{ID: account.ID, Owner: account.Owner, Balance: account.GetBalance()}
+	defer tx.Rollback(ctx)
 
-	c.JSON(http.StatusOK, resp)
-}
-
-type transferRequest struct {
-	FromID int   `json:"from_id"`
-	ToID   int   `json:"to_id"`
-	Amount int64 `json:"amount"`
-}
-
-func (s *server) createTransfer(c *gin.Context) {
-	var req transferRequest
-
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
-		return
-	}
-
-	from, err := s.store.Get(req.FromID)
+	tag, err := tx.Exec(ctx,
+		"UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance >= $1", amount, fromID)
 
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrAccountNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		}
-		return
+		return err
 	}
 
-	to, err := s.store.Get(req.ToID)
+	if tag.RowsAffected() == 0 {
+		return ErrInsufficientFunds
+	}
+
+	tag, err = tx.Exec(ctx,
+		"UPDATE accounts SET balance = balance + $1 WHERE id = $2", amount, toID)
 
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrAccountNotFound):
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		}
-		return
+		return err
 	}
 
-	if err := transfer(from, to, req.Amount); err != nil {
-		switch {
-		case errors.Is(err, ErrInsufficientFunds):
-			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
-		case errors.Is(err, ErrInvalidAmount):
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		}
-		return
+	if tag.RowsAffected() == 0 {
+		return ErrAccountNotFound
 	}
 
-	c.Status(http.StatusNoContent)
+	return tx.Commit(ctx)
+
 }

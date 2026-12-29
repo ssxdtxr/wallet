@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var ErrInvalidAmount = errors.New("invalid amount")
@@ -22,15 +24,25 @@ type accountResponse struct {
 }
 
 func main() {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, "postgres://wallet:wallet@localhost:5432/wallet")
+
+	if err != nil {
+		fmt.Println("pool error:", err)
+		return
+	}
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		fmt.Println("pool error:", err)
+		return
+	}
+
+	fmt.Println("connected to database")
+
 	router := gin.Default()
 	api := router.Group("/api")
 
-	store := &AccountStore{
-		accounts: map[int]*Account{
-			1: &Account{ID: 1, Owner: "Egor", Balance: 100},
-			2: &Account{ID: 2, Owner: "Liza", Balance: 30},
-		},
-	}
+	store := &AccountStore{pool}
 	srv := &server{store: store}
 
 	router.GET("/health", health)
