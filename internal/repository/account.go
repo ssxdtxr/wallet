@@ -1,27 +1,31 @@
-package main
+// Package repository Доступ к данным в бд. Выполнение SQL запросов и превращение в структуру стррок таблиц.
+package repository
 
 import (
 	"context"
 	"errors"
+	"wallet/internal/domain"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrAccountNotFound = errors.New("account not found")
-
-type AccountStore struct {
+type AccountRepository struct {
 	pool *pgxpool.Pool
 }
 
-func (a *AccountStore) Get(ctx context.Context, id int) (*Account, error) {
-	account := &Account{}
+func NewAccountRepository(pool *pgxpool.Pool) *AccountRepository {
+	return &AccountRepository{pool: pool}
+}
+
+func (a *AccountRepository) Get(ctx context.Context, id int) (*domain.Account, error) {
+	account := &domain.Account{}
 
 	err := a.pool.QueryRow(ctx, "SELECT id, owner, balance FROM accounts WHERE id = $1", id).
 		Scan(&account.ID, &account.Owner, &account.Balance)
 
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrAccountNotFound
+		return nil, domain.ErrAccountNotFound
 	}
 
 	if err != nil {
@@ -31,9 +35,9 @@ func (a *AccountStore) Get(ctx context.Context, id int) (*Account, error) {
 	return account, nil
 }
 
-func (a *AccountStore) Transfer(ctx context.Context, fromID, toID int, amount int64) error {
+func (a *AccountRepository) Transfer(ctx context.Context, fromID, toID int, amount int64) error {
 	if amount <= 0 {
-		return ErrInvalidAmount
+		return domain.ErrInvalidAmount
 	}
 	tx, err := a.pool.Begin(ctx)
 
@@ -51,7 +55,7 @@ func (a *AccountStore) Transfer(ctx context.Context, fromID, toID int, amount in
 	}
 
 	if tag.RowsAffected() == 0 {
-		return ErrInsufficientFunds
+		return domain.ErrInsufficientFunds
 	}
 
 	tag, err = tx.Exec(ctx,
@@ -62,7 +66,7 @@ func (a *AccountStore) Transfer(ctx context.Context, fromID, toID int, amount in
 	}
 
 	if tag.RowsAffected() == 0 {
-		return ErrAccountNotFound
+		return domain.ErrAccountNotFound
 	}
 
 	return tx.Commit(ctx)

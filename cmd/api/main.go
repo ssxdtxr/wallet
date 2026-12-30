@@ -2,26 +2,19 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"wallet/internal/config"
+	"wallet/internal/handler"
+	"wallet/internal/repository"
+	"wallet/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrInvalidAmount = errors.New("invalid amount")
-var ErrInsufficientFunds = errors.New("insufficient funds")
-
 func health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
-}
-
-type accountResponse struct {
-	ID      int    `json:"id"`
-	Owner   string `json:"owner"`
-	Balance int64  `json:"balance"`
 }
 
 func main() {
@@ -46,30 +39,19 @@ func main() {
 
 	fmt.Println("connected to database")
 
+	accountRepo := repository.NewAccountRepository(pool)
+	accountService := service.NewAccountService(accountRepo)
+	accountHandler := handler.NewAccountHandler(accountService)
+
 	router := gin.Default()
 	api := router.Group("/api")
 
-	store := &AccountStore{pool}
-	srv := &server{store: store}
-
 	router.GET("/health", health)
-	api.GET("/accounts/:id", srv.getAccounts)
-	api.POST("/transfers", srv.createTransfer)
+	api.GET("/accounts/:id", accountHandler.GetAccount)
+	api.POST("/transfers", accountHandler.CreateTransfer)
 
 	fmt.Println("listening on :" + cfg.Port)
 	if err := router.Run(":" + cfg.Port); err != nil {
 		fmt.Println(err)
 	}
-}
-
-func transfer(from, to *Account, amount int64) error {
-	if err := from.Withdraw(amount); err != nil {
-		return err
-	}
-
-	if err := to.Deposit(amount); err != nil {
-		return err
-	}
-
-	return nil
 }
