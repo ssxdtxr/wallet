@@ -36,9 +36,6 @@ func (a *AccountRepository) Get(ctx context.Context, id int) (*domain.Account, e
 }
 
 func (a *AccountRepository) Transfer(ctx context.Context, fromID, toID int, amount int64) error {
-	if amount <= 0 {
-		return domain.ErrInvalidAmount
-	}
 	tx, err := a.pool.Begin(ctx)
 
 	if err != nil {
