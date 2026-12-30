@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"wallet/internal/config"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,8 +25,14 @@ type accountResponse struct {
 }
 
 func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Println(err.Error())
+		return
+	}
+
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, "postgres://wallet:wallet@localhost:5432/wallet")
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 
 	if err != nil {
 		fmt.Println("pool error:", err)
@@ -49,8 +56,8 @@ func main() {
 	api.GET("/accounts/:id", srv.getAccounts)
 	api.POST("/transfers", srv.createTransfer)
 
-	fmt.Println("listening on :8080")
-	if err := router.Run(":8080"); err != nil {
+	fmt.Println("listening on :" + cfg.Port)
+	if err := router.Run(":" + cfg.Port); err != nil {
 		fmt.Println(err)
 	}
 }
