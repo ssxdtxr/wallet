@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrAccountNotFound = errors.New("Account not found")
+var ErrAccountNotFound = errors.New("account not found")
 
 type AccountStore struct {
 	pool *pgxpool.Pool
